@@ -13,8 +13,7 @@ import useGetAccessToken from "../Hooks/useGetAccessToken";
 import CloudDownloadIcon from "@mui/icons-material/CloudDownload";
 import DeleteIcon from "@mui/icons-material/Delete";
 import axios from "axios";
-import { deleteObject, ref } from "firebase/storage";
-import { storage } from "../firebase";
+import { openPdfFromBackend } from "../Utils/pdfApi";
 
 const style = {
   position: "absolute",
@@ -62,23 +61,12 @@ const ViewPaymentModal = ({
 
   const deletePayment = async (payment) => {
     const id = payment.id;
-    const pdfUrl = payment.url;
-    const fileRef = ref(storage, pdfUrl);
     try {
       const accessToken = await getAccessToken();
-      const response = await axios.delete(
-        `${process.env.REACT_APP_DB_SERVER}/payments/${id}`,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-          data: {
-            url: pdfUrl,
-          },
-        }
-      );
-      // If it is not a shared payment, delete file in Firebase Storage
-      if (response.data === "Unique") {
-        await deleteObject(fileRef);
-      }
+      // The backend also deletes the PDF if no other payment is using it
+      await axios.delete(`${process.env.REACT_APP_DB_SERVER}/payments/${id}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
       getPayments();
       setResetSearch(!resetSearch);
       getInvoices();
@@ -87,8 +75,8 @@ const ViewPaymentModal = ({
     }
   };
 
-  const handleDownloadClick = (url) => {
-    window.open(url, "_blank");
+  const handleDownloadClick = (id) => {
+    openPdfFromBackend(getAccessToken, `payments/${id}/pdf`);
   };
 
   return (
@@ -130,7 +118,7 @@ const ViewPaymentModal = ({
                   </IconButton>
                 </Grid>
                 <Grid item xs={1} sx={{ textAlign: "right" }}>
-                  <IconButton onClick={() => handleDownloadClick(payment.url)}>
+                  <IconButton onClick={() => handleDownloadClick(payment.id)}>
                     <CloudDownloadIcon
                       sx={{ fontSize: 20 }}
                       color="secondary"
