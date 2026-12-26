@@ -338,7 +338,7 @@ const InsertionOrders = () => {
               />
             </Grid>
             <Grid item xs={3.4}>
-              <Tooltip title="Download all Insertion Orders">
+              <Tooltip title="Download all Insertion Orders (PDF links work for 24 hours)">
                 <IconButton onClick={handleOnExport}>
                   <DownloadIcon />
                 </IconButton>

@@ -382,7 +382,7 @@ const Invoices = () => {
                 />
               </Grid>
               <Grid item xs={3.4}>
-                <Tooltip title="Download all Invoices">
+                <Tooltip title="Download all Invoices (PDF links work for 24 hours)">
                   <IconButton onClick={handleOnExport}>
                     <DownloadIcon />
                   </IconButton>
