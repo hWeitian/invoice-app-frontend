@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import PageTitle from "../Components/PageTitle";
 import { useForm, Controller, useFieldArray } from "react-hook-form";
@@ -22,8 +22,7 @@ import AutocompleteInput from "../Components/AutocompleteInput";
 import MultipleAutocompleteInput from "../Components/MultipleAutocompleteInput";
 import DollarInput from "../Components/DollarInput";
 import InsertionOrderPreview from "../Components/InsertionOrderPreview";
-import { uploadBytes, getDownloadURL, ref } from "firebase/storage";
-import { storage } from "../firebase";
+import { saveWithPdf } from "../Utils/pdfApi";
 import {
   calculateTotalAmount,
   calculateGST,
@@ -59,6 +58,8 @@ const AddInsertionOrder = () => {
   const [formData, setFormData] = useState({});
   const [isLoading, setIsLoading] = useState(true);
   const [buttonLoading, setButtonLoading] = useState(false);
+  // Keeps the IO number if saving fails, so that a retry does not skip one
+  const reservedIoNum = useRef(null);
   const [gstRate, setGstRate] = useState();
 
   const navigate = useNavigate();
@@ -270,69 +271,38 @@ const AddInsertionOrder = () => {
     }
   };
 
-  const uploadPdf = async (data, finalIoNum) => {
-    const storageRef = ref(storage, `insertion-orders/${finalIoNum}.pdf`);
-    try {
-      // Generate the html for Insertion Order
-      const html = renderToStaticMarkup(generateIoHtml(data, gstRate));
-      // Generate the pdf from the html
-      const pdf = await generatePdfFromHtml(html, "insertion-order.pdf");
-      // Upload the pdf onto Firebase storage
-      const snapshot = await uploadBytes(storageRef, pdf);
-      // Get the download url for the uploaded pdf
-      const url = await getDownloadURL(snapshot.ref);
-      return url;
-    } catch (e) {
-      console.log(e);
-    }
+  const addInsertionOrderWithPdf = async (accessToken, data, finalIoNum) => {
+    // Generate the html for Insertion Order
+    const html = renderToStaticMarkup(generateIoHtml(data, gstRate));
+    // Generate the pdf from the html
+    const pdf = await generatePdfFromHtml(html, "insertion-order.pdf");
+    data.ioDate = convertDateForDb(data.ioDate);
+    // The backend saves the pdf and the insertion order together
+    return saveWithPdf(
+      accessToken,
+      "put",
+      `insertion-orders/${finalIoNum}`,
+      data,
+      pdf
+    );
   };
 
-  const updateDatabase = async (data, finalIoNum) => {
-    try {
-      const accessToken = await getAccessToken();
-      const pdfUrl = await uploadPdf(data, finalIoNum);
-      data.url = pdfUrl;
-      const promises = [
-        addInsertionOrdersToDb(accessToken, data, finalIoNum),
-        addOrdersToDb(accessToken, data),
-      ];
-      await Promise.all(promises);
-    } catch (e) {
-      console.log(e);
-    }
+  const updateDatabase = async (accessToken, data, finalIoNum) => {
+    // If the insertion order cannot be saved, stop here and do not add its orders
+    await addInsertionOrderWithPdf(accessToken, data, finalIoNum);
+    await addOrdersToDb(accessToken, data);
   };
 
-  const addInsertionOrdersToDb = async (accessToken, data, finalIoNum) => {
-    console.log(data);
-    try {
-      data.ioDate = convertDateForDb(data.ioDate);
-      const response = await axios.put(
-        `${process.env.REACT_APP_DB_SERVER}/insertion-orders/${finalIoNum}`,
-        data,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
-      return response.data;
-    } catch (e) {
-      console.log(e);
-    }
-  };
-
+  // Errors are not caught here, so that the save function can show them
   const addOrdersToDb = async (accessToken, data) => {
-    console.log(data);
-    try {
-      const response = await axios.post(
-        `${process.env.REACT_APP_DB_SERVER}/orders`,
-        data,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
-      return response.data;
-    } catch (e) {
-      console.log(e);
-    }
+    const response = await axios.post(
+      `${process.env.REACT_APP_DB_SERVER}/orders`,
+      data,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    return response.data;
   };
 
   const calculateData = (data) => {
@@ -353,13 +323,17 @@ const AddInsertionOrder = () => {
       setButtonLoading(true);
       const accessToken = await getAccessToken();
       const adminId = await getAdminId(accessToken);
-      const finalIoNum = await getFinalInsertionOrderNum(accessToken, adminId);
+      const finalIoNum =
+        reservedIoNum.current ??
+        (await getFinalInsertionOrderNum(accessToken, adminId));
+      reservedIoNum.current = finalIoNum;
       const finalData = {
         ...formData,
         insertionId: finalIoNum,
         adminId: adminId,
       };
-      await updateDatabase(finalData, finalIoNum);
+      await updateDatabase(accessToken, finalData, finalIoNum);
+      reservedIoNum.current = null;
       reset();
       navigate("/insertion-orders");
       setFeedbackSeverity("success");
@@ -369,6 +343,12 @@ const AddInsertionOrder = () => {
       setButtonLoading(false);
     } catch (e) {
       console.log(e);
+      setButtonLoading(false);
+      setFeedbackSeverity("error");
+      setFeedbackMsg(
+        "The insertion order could not be saved. Please try again."
+      );
+      setOpenFeedback(true);
     }
   };
 
