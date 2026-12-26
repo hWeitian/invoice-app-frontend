@@ -12,9 +12,7 @@ import { useForm, Controller, useFieldArray } from "react-hook-form";
 import PageTitle from "./PageTitle";
 import DatePickerInput from "./DatePickerInput";
 import DollarInput from "./DollarInput";
-import { uploadBytes, getDownloadURL, ref } from "firebase/storage";
-import { storage } from "../firebase";
-import axios from "axios";
+import { saveWithPdf } from "../Utils/pdfApi";
 import useGetAccessToken from "../Hooks/useGetAccessToken";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AutocompleteInput from "./AutocompleteInput";
@@ -86,40 +84,21 @@ const PaymentModal = ({
     setPaymentModalOpen(false);
   };
 
-  const uploadPdf = async (file) => {
-    const fileName = Date.now();
-    const storageRef = ref(storage, `payments/${fileName}.pdf`);
-    try {
-      // Upload the pdf onto Firebase storage
-      const snapshot = await uploadBytes(storageRef, file);
-      // Get the download url for the uploaded pdf
-      const url = await getDownloadURL(snapshot.ref);
-      return url;
-    } catch (e) {
-      console.log(e);
-    }
-  };
-
-  const addPaymentToDb = async (formData) => {
+  const addPayment = async (formData) => {
+    const { file, ...details } = formData;
     try {
       const accessToken = await getAccessToken();
-      const response = await axios.post(
-        `${process.env.REACT_APP_DB_SERVER}/payments`,
-        formData,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
-      return response.data;
+      // The backend saves the pdf and the payment together
+      await saveWithPdf(accessToken, "post", "payments", details, file);
     } catch (e) {
       console.log(e);
+      setFeedbackSeverity("error");
+      setFeedbackMsg(
+        e.response?.data?.msg ?? "The payment could not be saved."
+      );
+      setOpenFeedback(true);
+      return;
     }
-  };
-
-  const addPayment = async (formData) => {
-    const url = await uploadPdf(formData.file);
-    formData.url = url;
-    await addPaymentToDb(formData);
     reset();
     await getInvoices();
     setResetSearch(!resetSearch);

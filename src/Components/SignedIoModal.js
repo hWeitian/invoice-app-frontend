@@ -3,10 +3,8 @@ import { Modal, Box, Typography, Button } from "@mui/material";
 import PageTitle from "./PageTitle";
 import { useForm, Controller } from "react-hook-form";
 import DragDropInput from "./DragDropInput";
-import { uploadBytes, getDownloadURL, ref } from "firebase/storage";
-import { storage } from "../firebase";
+import { saveWithPdf } from "../Utils/pdfApi";
 import useGetAccessToken from "../Hooks/useGetAccessToken";
-import axios from "axios";
 import { useOutletContext } from "react-router-dom";
 
 const style = {
@@ -45,43 +43,25 @@ const SignedIoModal = ({ setOpenUploadIo, open, data, getInsertionOrders }) => {
     reset();
   };
 
-  const uploadPdf = async (file) => {
-    const fileName = data.id.split("-")[1];
-    const storageRef = ref(storage, `insertion-orders/${fileName}.pdf`);
-    try {
-      // Upload the pdf onto Firebase storage
-      const snapshot = await uploadBytes(storageRef, file);
-      // Get the download url for the uploaded pdf
-      const url = await getDownloadURL(snapshot.ref);
-      return url;
-    } catch (e) {
-      console.log(e);
-    }
-  };
-
-  const updateSignedStatus = async () => {
+  const updateIo = async (file) => {
     const id = data.id.split("-")[1];
-    const updatedData = {
-      isSigned: true,
-    };
     try {
       const accessToken = await getAccessToken();
-      const response = await axios.put(
-        `${process.env.REACT_APP_DB_SERVER}/insertion-orders/status/${id}`,
-        updatedData,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
+      // The backend saves the signed pdf and marks the insertion order as signed
+      await saveWithPdf(
+        accessToken,
+        "put",
+        `insertion-orders/status/${id}`,
+        { isSigned: true },
+        file
       );
-      return response.data;
     } catch (e) {
       console.log(e);
+      setFeedbackSeverity("error");
+      setFeedbackMsg(e.response?.data?.msg ?? "The PDF could not be uploaded.");
+      setOpenFeedback(true);
+      return;
     }
-  };
-
-  const updateIo = async (file) => {
-    await uploadPdf(file);
-    await updateSignedStatus();
     await getInsertionOrders();
     handleModalClose();
     setFeedbackSeverity("success");

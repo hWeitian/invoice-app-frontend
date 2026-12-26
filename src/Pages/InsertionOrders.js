@@ -8,6 +8,7 @@ import { DataGrid } from "@mui/x-data-grid";
 import { createStringDate, combineProducts } from "../Utils/utils";
 import SignedIoModal from "../Components/SignedIoModal";
 import useGetAccessToken from "../Hooks/useGetAccessToken";
+import { openPdfFromBackend } from "../Utils/pdfApi";
 import SearchBar from "../Components/SearchBar";
 import AutocompleteInput from "../Components/AutocompleteInput";
 import { getData, exportDataToXlsx } from "../Utils/utils";
@@ -223,8 +224,8 @@ const InsertionOrders = () => {
         disableClickEventBubbling: true,
         renderCell: (params) => {
           const onClick = (e) => {
-            const url = params.row["url"];
-            window.open(url, "_blank");
+            const id = params.row.id.split("-")[1];
+            openPdfFromBackend(getAccessToken, `insertion-orders/${id}/pdf`);
           };
 
           return (
@@ -281,18 +282,19 @@ const InsertionOrders = () => {
       },
     ];
 
-    rows = insertionOrders.map((order, index) => ({
-      id: `IO-${order.id}`,
-      date: createStringDate(order.date),
-      isSigned: order.isSigned,
-      company: order.company.name,
-      type: combineProducts(order.orders),
-      invoice:
-        order.orders[0].invoiceId === null
-          ? order.orders[0].invoiceId
-          : `${order.orders[0].invoiceId}.INV`,
-      url: order.url,
-    }));
+    rows = insertionOrders.map((order) => {
+      // An insertion order has no orders if saving them failed
+      const invoiceId = order.orders[0]?.invoiceId;
+      return {
+        id: `IO-${order.id}`,
+        date: createStringDate(order.date),
+        isSigned: order.isSigned,
+        company: order.company.name,
+        type: combineProducts(order.orders),
+        invoice: invoiceId ? `${invoiceId}.INV` : null,
+        url: order.url,
+      };
+    });
   }
 
   return (

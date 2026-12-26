@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { useForm, Controller, useFieldArray } from "react-hook-form";
 import {
@@ -21,8 +21,7 @@ import DatePickerInput from "../Components/DatePickerInput";
 import DollarInput from "../Components/DollarInput";
 import PreviewModal from "../Components/PreviewModal";
 import InvoicePreview from "../Components/InvoicePreview";
-import { uploadBytes, getDownloadURL, ref } from "firebase/storage";
-import { storage } from "../firebase";
+import { saveWithPdf } from "../Utils/pdfApi";
 import {
   generateDescription,
   calculateTotalAmount,
@@ -55,6 +54,8 @@ const AddInvoice = () => {
   const [openPreview, setOpenPreview] = useState(false);
   const [loading, setLoading] = useState(false);
   const [invoiceDate, setInvoiceDate] = useState(null);
+  // Keeps the invoice number if saving fails, so that a retry does not skip one
+  const reservedInvNum = useRef(null);
   const [gstRate, setGstRate] = useState();
 
   const navigate = useNavigate();
@@ -332,66 +333,38 @@ const AddInvoice = () => {
     }
   };
 
-  const uploadPdf = async (data, finalInvNum) => {
-    const storageRef = ref(storage, `invoices/${finalInvNum}.pdf`);
-    try {
-      // Generate the html for invoice
-      const html = renderToStaticMarkup(generateInvHtml(data, gstRate));
-      // Generate the pdf from the html
-      const pdf = await generatePdfFromHtml(html, `invoice-${finalInvNum}.pdf`);
-      // Upload the pdf onto Firebase storage
-      const snapshot = await uploadBytes(storageRef, pdf);
-      // Get the download url for the uploaded pdf
-      const url = await getDownloadURL(snapshot.ref);
-      return url;
-    } catch (e) {
-      console.log(e);
-    }
+  const addInvoiceWithPdf = async (accessToken, data, finalInvNum) => {
+    // Generate the html for invoice
+    const html = renderToStaticMarkup(generateInvHtml(data, gstRate));
+    // Generate the pdf from the html
+    const pdf = await generatePdfFromHtml(html, `invoice-${finalInvNum}.pdf`);
+    data.invoiceDate = convertDateForDb(data.invoiceDate);
+    // The backend saves the pdf and the invoice together
+    return saveWithPdf(
+      accessToken,
+      "put",
+      `invoices/${finalInvNum}`,
+      data,
+      pdf
+    );
   };
 
-  const addInvoiceToDb = async (accessToken, data, finalInvNum) => {
-    try {
-      data.invoiceDate = convertDateForDb(data.invoiceDate);
-      const response = await axios.put(
-        `${process.env.REACT_APP_DB_SERVER}/invoices/${finalInvNum}`,
-        data,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
-      return response.data;
-    } catch (e) {
-      console.log(e);
-    }
-  };
-
+  // Errors are not caught here, so that the save function can show them
   const addOrdersToDb = async (accessToken, data) => {
-    try {
-      const response = await axios.put(
-        `${process.env.REACT_APP_DB_SERVER}/orders`,
-        data,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
-      );
-      return response.data;
-    } catch (e) {
-      console.log(e);
-    }
+    const response = await axios.put(
+      `${process.env.REACT_APP_DB_SERVER}/orders`,
+      data,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
+    return response.data;
   };
 
   const updateDatabase = async (data, finalInvNum, accessToken) => {
-    try {
-      const pdfUrl = await uploadPdf(data, finalInvNum);
-      data.url = pdfUrl;
-      const promises = [
-        addInvoiceToDb(accessToken, data, finalInvNum),
-        addOrdersToDb(accessToken, data),
-      ];
-      await Promise.all(promises);
-    } catch (e) {
-      console.log(e);
-    }
+    // If the invoice cannot be saved, stop here and do not add its orders
+    await addInvoiceWithPdf(accessToken, data, finalInvNum);
+    await addOrdersToDb(accessToken, data);
   };
 
   const saveInvoice = async () => {
@@ -399,13 +372,17 @@ const AddInvoice = () => {
       setLoading(true);
       const accessToken = await getAccessToken();
       const adminId = await getAdminId(accessToken);
-      const finalInvNum = await getFinalInvoiceNum(accessToken, adminId);
+      const finalInvNum =
+        reservedInvNum.current ??
+        (await getFinalInvoiceNum(accessToken, adminId));
+      reservedInvNum.current = finalInvNum;
       const finalData = {
         ...formData,
         invoiceNum: finalInvNum,
         adminId: adminId,
       };
       await updateDatabase(finalData, finalInvNum, accessToken);
+      reservedInvNum.current = null;
       navigate("/invoices");
       setFeedbackSeverity("success");
       setFeedbackMsg("Invoice Created");
@@ -414,6 +391,10 @@ const AddInvoice = () => {
       setLoading(false);
     } catch (e) {
       console.log(e);
+      setLoading(false);
+      setFeedbackSeverity("error");
+      setFeedbackMsg("The invoice could not be saved. Please try again.");
+      setOpenFeedback(true);
     }
   };
 

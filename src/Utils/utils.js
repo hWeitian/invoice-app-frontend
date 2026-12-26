@@ -202,7 +202,7 @@ export const convertGstToSgd = (gstAmount, exchangeRate) => {
  * Function to generate PDF from a html string
  * @param {string} html
  * @param {string} fileName
- * @returns {object} a blob file which will be used to uplaod onto Firebase
+ * @returns {object} a blob file which will be used to upload to the backend
  */
 export const generatePdfFromHtml = async (html, fileName) => {
   // Create a new pdf instance
@@ -215,7 +215,7 @@ export const generatePdfFromHtml = async (html, fileName) => {
     },
   });
 
-  // Convert the pdf into a blob that will be used to upload onto Firebase
+  // Convert the pdf into a blob that will be uploaded to the backend
   const fileForStorage = report.output("blob");
 
   return fileForStorage;

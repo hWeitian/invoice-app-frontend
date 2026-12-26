@@ -33,7 +33,7 @@ PW: geNie@89757
 - Database: [Sequelize (ORM)](https://sequelize.org/), [PostgreSQL](https://www.postgresql.org/)
 - Routing: [React Router](https://reactrouter.com/en/main)
 - UI: [Material-UI](https://mui.com/)
-- Storage: [Firebase](https://firebase.google.com/)
+- Storage: [Firebase](https://firebase.google.com/), accessed through the backend
 - Forms: [React Hook Forms](https://react-hook-form.com/)
 - Authentication: [Auth0](https://auth0.com/)
 - Cron Job: [Cron](https://www.npmjs.com/package/cron)
@@ -53,7 +53,6 @@ PW: geNie@89757
    REACT_APP_CLIENT_ID= <Auth0 client id>
    REACT_APP_AUDIENCE= <Auth0 app audience>
    REACT_APP_DB_SERVER= <Backend server URL>
-   REACT_APP_FIREBASE_API= <Firebase API key>
    ```
 
 3. `npm i` to install all dependencies

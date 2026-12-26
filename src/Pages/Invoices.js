@@ -8,6 +8,7 @@ import { DataGrid } from "@mui/x-data-grid";
 import { createStringDate } from "../Utils/utils";
 import axios from "axios";
 import useGetAccessToken from "../Hooks/useGetAccessToken";
+import { openPdfFromBackend } from "../Utils/pdfApi";
 import SearchBar from "../Components/SearchBar";
 import AutocompleteInput from "../Components/AutocompleteInput";
 import { getData, exportDataToXlsx } from "../Utils/utils";
@@ -259,8 +260,8 @@ const Invoices = () => {
         disableClickEventBubbling: true,
         renderCell: (params) => {
           const onClick = (e) => {
-            const url = params.row["url"];
-            window.open(url, "_blank");
+            const id = params.row.id.split(".")[0];
+            openPdfFromBackend(getAccessToken, `invoices/${id}/pdf`);
           };
 
           return (
