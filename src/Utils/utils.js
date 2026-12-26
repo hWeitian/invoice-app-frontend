@@ -297,6 +297,18 @@ export const formatDate = (dateObj) => {
 };
 
 /**
+ * Make every cell that holds a web link clickable
+ * @param {object} sheet
+ */
+const makeLinksClickable = (sheet) => {
+  Object.values(sheet)
+    .filter((cell) => /^https?:\/\//.test(cell?.v))
+    .forEach((cell) => {
+      cell.l = { Target: cell.v };
+    });
+};
+
+/**
  * Function to export data into Excel file
  * @param {object} data json object
  * @param {string} sheetName
@@ -306,6 +318,7 @@ export const formatDate = (dateObj) => {
 export const exportDataToXlsx = (data, sheetName, fileName) => {
   const wb = XLSX.utils.book_new();
   const sheet = XLSX.utils.json_to_sheet(data);
+  makeLinksClickable(sheet);
 
   XLSX.utils.book_append_sheet(wb, sheet, sheetName);
 
