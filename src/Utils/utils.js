@@ -199,6 +199,17 @@ export const convertGstToSgd = (gstAmount, exchangeRate) => {
 };
 
 /**
+ * Compress the images of a pdf without losing quality. When jsPDF creates a pdf
+ * from html, it does not compress images, so the logos make the file very large.
+ * @param {object} report jsPDF instance
+ */
+const compressImages = (report) => {
+  const addImage = report.addImage.bind(report);
+  report.addImage = (image, format, x, y, width, height, alias, _, rotation) =>
+    addImage(image, format, x, y, width, height, alias, "FAST", rotation);
+};
+
+/**
  * Function to generate PDF from a html string
  * @param {string} html
  * @param {string} fileName
@@ -207,6 +218,7 @@ export const convertGstToSgd = (gstAmount, exchangeRate) => {
 export const generatePdfFromHtml = async (html, fileName) => {
   // Create a new pdf instance
   const report = new jsPDF("portrait", "pt", "a4");
+  compressImages(report);
 
   // Add html content into the pdf instance and download the pdf
   await report.html(html, {
